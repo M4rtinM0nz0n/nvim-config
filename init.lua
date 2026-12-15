@@ -11,7 +11,19 @@ vim.o.relativenumber = true
 
 vim.o.tabstop = 2
 vim.o.shiftwidth = 2
+vim.o.softtabstop = 2
 vim.o.expandtab = true
+vim.o.shiftround = true
+vim.o.autoindent = true
+vim.o.smartindent = true
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = { "typescript", "typescriptreact" },
+  callback = function()
+    vim.bo.indentexpr = ""
+    vim.bo.smartindent = true
+    vim.bo.autoindent = true
+  end,
+})
 -- uncomment this if u want to disable the mouse
 vim.o.mouse = ''
 
@@ -581,15 +593,15 @@ require('lazy').setup({
   {
     'ya2s/nvim-cursorline',
   },
-  {
-    'folke/noice.nvim',
-    opts = {},
-    event = 'VeryLazy',
-    dependencies = {
-      'MunifTanjim/nui.nvim',
-      'rcarriga/nvim-notify',
-    },
-  },
+  --  {
+  --    'folke/noice.nvim',
+  --    opts = {},
+  --    event = 'VeryLazy',
+  --    dependencies = {
+  --      'MunifTanjim/nui.nvim',
+  --      'rcarriga/nvim-notify',
+  --    },
+  --  },
   {
     'folke/lazydev.nvim',
     ft = 'lua',
@@ -743,29 +755,6 @@ require('lazy').setup({
             },
           },
         },
-        vue_ls = {
-          init_options = {
-            typescript = {
-              tsdk = (function()
-                local mason = vim.fn.stdpath('data') ..
-                    '/mason/packages/typescript-language-server/node_modules/typescript/lib'
-                if vim.fn.isdirectory(mason) == 1 then return mason end
-                local h = io.popen('npm root -g 2>/dev/null')
-                if h then
-                  local g = h:read('*a'):gsub('%s+', '') .. '/typescript/lib'
-                  h:close()
-                  if vim.fn.isdirectory(g) == 1 then return g end
-                end
-                local root = vim.fs.root(vim.api.nvim_buf_get_name(0), 'node_modules/typescript/lib')
-                if root then
-                  local p = root .. '/node_modules/typescript/lib'
-                  if vim.fn.isdirectory(p) == 1 then return p end
-                end
-                return ''
-              end)(),
-            },
-          },
-        },
         intelephense = {},
         basedpyright = {
           settings = {
@@ -893,7 +882,6 @@ require('lazy').setup({
         typescript = { 'prettier' },
         typescriptreact = { 'prettier' },
         json = { 'prettier' },
-        jsonc = { 'prettier' },
         css = { 'prettier' },
         html = { 'prettier' },
         vue = { 'prettier' },
@@ -1165,13 +1153,20 @@ require('lazy').setup({
   },
   {
     'nvim-treesitter/nvim-treesitter-textobjects',
+    branch = 'main',
   },
   { -- Highlight, edit, and navigate code
     'nvim-treesitter/nvim-treesitter',
+    branch = 'main',
+    lazy = false,
     build = ':TSUpdate',
-    main = 'nvim-treesitter.configs',
-    opts = {
-      ensure_installed = {
+    config = function()
+      require('nvim-treesitter').setup {
+        -- Parsers and queries are installed here and prepended to 'runtimepath'.
+        install_dir = vim.fn.stdpath('data') .. '/site',
+      }
+
+      require('nvim-treesitter').install {
         'bash',
         'diff',
         'html',
@@ -1190,21 +1185,28 @@ require('lazy').setup({
         'jsdoc',
         'comment',
         'vue',
-      },
-      auto_install = true,
-      highlight = {
-        enable = true,
-        -- Some languages depend on vim's regex highlighting system (such as Ruby) for indent rules.
-        --  the list of additional_vim_regex_highlighting and disabled languages for indent.
-        additional_vim_regex_highlighting = { 'ruby' },
-      },
-      indent = { enable = true, disable = { 'ruby' } },
-    },
+      }
+    end,
   },
 }, {
   ui = {
     icons = vim.g.have_nerd_font and {},
   },
+})
+
+-- nvim-treesitter main no longer enables highlighting/indentation automatically.
+vim.api.nvim_create_autocmd('FileType', {
+  callback = function(event)
+    local filetype = vim.bo[event.buf].filetype
+    local lang = vim.treesitter.language.get_lang(filetype)
+    local has_parser = lang ~= nil and pcall(vim.treesitter.language.add, lang)
+
+    if has_parser and not vim.tbl_contains({ 'ruby', 'typescript', 'typescriptreact' }, filetype) then
+      vim.bo[event.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+    end
+
+    pcall(vim.treesitter.start, event.buf)
+  end,
 })
 
 vim.lsp.config('vtsls', {
